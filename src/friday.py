@@ -15,15 +15,15 @@ load_dotenv()
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
 # ─── Voice Setup ───
-engine = pyttsx3.init()
-voices = engine.getProperty('voices')
-# Set female voice
-for voice in voices:
-    if 'female' in voice.name.lower() or 'zira' in voice.name.lower():
-        engine.setProperty('voice', voice.id)
-        break
-engine.setProperty('rate', 175)
-engine.setProperty('volume', 1.0)
+# engine = pyttsx3.init()
+# voices = engine.getProperty('voices')
+# # Set female voice
+# for voice in voices:
+#     if 'female' in voice.name.lower() or 'zira' in voice.name.lower():
+#         engine.setProperty('voice', voice.id)
+#         break
+# engine.setProperty('rate', 175)
+# engine.setProperty('volume', 1.0)
 
 
 
@@ -54,10 +54,26 @@ def detect_clap():
                 clap_times = []
                 return True
 
+# def speak(text):
+#     """Friday speaks."""
+#     engine.say(text)
+#     engine.runAndWait()
 def speak(text):
     """Friday speaks."""
-    engine.say(text)
-    engine.runAndWait()
+    try:
+        tts = pyttsx3.init()
+        voices = tts.getProperty('voices')
+        for voice in voices:
+            if 'female' in voice.name.lower() or 'zira' in voice.name.lower():
+                tts.setProperty('voice', voice.id)
+                break
+        tts.setProperty('rate', 175)
+        tts.setProperty('volume', 1.0)
+        tts.say(text)
+        tts.runAndWait()
+        tts.stop()
+    except Exception as e:
+        print(f"Speech error: {e}")
 
 # ─── AI Brain ───
 conversation_history = []
@@ -70,7 +86,7 @@ def ask_friday(user_input):
     })
 
     response = client.chat.completions.create(
-        model="llama3-8b-8192",
+        model="llama3-70b-8192",
         messages=[
             {
                 "role": "system",
@@ -161,7 +177,7 @@ class FridayApp(ctk.CTk):
             command=self.toggle_listen
         )
         self.mic_button.pack(pady=20)
-
+        self.is_speaking = False
         # Text input fallback
         self.text_input = ctk.CTkEntry(
             self, width=340, height=40,
@@ -175,10 +191,13 @@ class FridayApp(ctk.CTk):
         self.after(500, self.startup_greeting)
         threading.Thread(target=self.clap_listener, daemon=True).start()
     def startup_greeting(self):
-        self.add_message("Friday", "Hello! I'm Friday, your personal assistant. How can I help you today?")
-        threading.Thread(target=speak, args=("Hello! I'm Friday, your personal assistant. How can I help you today?",), daemon=True).start()
+        greeting = "Hello! I'm Friday, your personal assistant. How can I help you today?"
+        self.add_message("Friday", greeting)
+        speak(greeting)
     def clap_listener(self):
         """Listen for double clap in background."""
+        import time
+        time.sleep(4)  # Wait for startup greeting to finish
         while True:
             if detect_clap() and not self.is_listening:
                 self.after(0, self.toggle_listen)
@@ -219,20 +238,27 @@ class FridayApp(ctk.CTk):
             self.set_status("● Thinking...", "orange")
             threading.Thread(target=self.handle_response, args=(user_text,), daemon=True).start()
 
-    def handle_response(self, user_text):
-        # Check PC commands first
-        command_result = process_command(user_text)
+def handle_response(self, user_text):
+    """Process user input and generate Friday's response."""
+    # Check PC commands first
+    command_result = process_command(user_text)
 
-        if command_result:
-            reply = command_result
-        else:
-            # Fall back to AI
+    if command_result:
+        reply = command_result
+    else:
+        # Fall back to AI
+        try:
             reply = ask_friday(user_text)
+        except Exception as e:
+            reply = "Sorry, I ran into an issue connecting to my brain. Please try again."
+            print(f"AI error: {e}")
 
-        self.add_message("Friday", reply)
-        self.set_status("● Speaking", "green")
-        speak(reply)
-        self.set_status("● Idle", "gray")
+    self.add_message("Friday", reply)
+    self.set_status("● Speaking", "green")
+    self.is_speaking = True
+    speak(reply)
+    self.is_speaking = False
+    self.set_status("● Idle", "gray")
 
 if __name__ == "__main__":
     app = FridayApp()
